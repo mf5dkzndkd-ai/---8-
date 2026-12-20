@@ -1,0 +1,38 @@
+name: Build IPA
+on:
+  workflow_dispatch:
+  push:
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Arrange files
+        run: |
+          for f in AppDelegate.swift WebVC.swift Scheduler.swift index.html project.yml alarm.wav icon-1024.png; do
+            [ -f "$f" ] || cp ".github/workflows/$f" "$f"
+          done
+          mkdir -p App www Assets.xcassets/AppIcon.appiconset
+          mv AppDelegate.swift WebVC.swift Scheduler.swift App/
+          cp index.html www/index.html
+          mv icon-1024.png Assets.xcassets/AppIcon.appiconset/
+          echo '{"info":{"author":"xcode","version":1}}' > Assets.xcassets/Contents.json
+          echo '{"images":[{"filename":"icon-1024.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}' > Assets.xcassets/AppIcon.appiconset/Contents.json
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project
+        run: xcodegen generate
+      - name: Build (unsigned)
+        run: |
+          xcodebuild -project WakeUp.xcodeproj -scheme WakeUp -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      - name: Package IPA
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/WakeUp.app Payload/
+          zip -qr WakeUp.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WakeUp-ipa
+          path: WakeUp.ipa
